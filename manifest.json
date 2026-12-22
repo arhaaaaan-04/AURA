@@ -1,0 +1,16 @@
+{
+  "name": "AURA — Beyond Intelligence. Into Presence.",
+  "short_name": "AURA",
+  "description": "A household space to learn, think and get things done.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090e1b",
+  "theme_color": "#0b1020",
+  "icons": [
+    {"src":"assets/icons/aura-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"assets/icons/aura-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"},
+    {"src":"assets/icons/aura.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}
+  ]
+}
