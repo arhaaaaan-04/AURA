@@ -1,60 +1,55 @@
 package com.arhaan.aura
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
+import androidx.core.content.ContextCompat
 import java.util.Locale
 
-private val Night = Color(0xFF090E1B)
-private val Panel = Color(0xFF121B2D)
-private val PanelLight = Color(0xFF1A2740)
-private val Blue = Color(0xFF69A7FF)
-private val Purple = Color(0xFF9B8CFF)
-private val Muted = Color(0xFF9AA9C2)
-private val White = Color(0xFFF4F7FF)
-private val Green = Color(0xFF66D6B0)
-
-enum class AuraSection(val title: String, val icon: ImageVector) {
-    HOME("Home", Icons.Rounded.Home), TALK("Talk", Icons.Rounded.GraphicEq),
-    STUDY("Study", Icons.Rounded.School), FOCUS("Focus", Icons.Rounded.Timer),
-    MUSIC("Music", Icons.Rounded.MusicNote), CONNECT("Connect", Icons.Rounded.Hub)
-}
+private val Background = Color(0xFF080D19)
+private val Cyan = Color(0xFF68DDF5)
+private val Violet = Color(0xFF9B8CFF)
+private val TextMain = Color(0xFFF2F6FF)
+private val TextMuted = Color(0xFF9AA9C2)
 
 class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
@@ -62,348 +57,217 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        setContent { AuraApp() }
+        setContent { AuraExperience() }
     }
 }
 
 @Composable
-private fun AuraApp() {
+private fun AuraExperience() {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("aura_local_settings", Context.MODE_PRIVATE) }
-    var section by rememberSaveable { mutableStateOf(AuraSection.HOME.name) }
-    var member by rememberSaveable { mutableStateOf(prefs.getString("member", "Arhaan") ?: "Arhaan") }
-    var sounds by rememberSaveable { mutableStateOf(prefs.getBoolean("sounds", true)) }
-    var reminder by rememberSaveable { mutableStateOf(prefs.getBoolean("privacy_reminder", true)) }
-    var online by remember { mutableStateOf(hasValidatedNetwork(context)) }
-    var settings by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(member, sounds, reminder) {
-        prefs.edit().putString("member", member).putBoolean("sounds", sounds)
-            .putBoolean("privacy_reminder", reminder).apply()
+    var listening by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Tap the microphone and speak") }
+    var visibleText by remember { mutableStateOf<String?>(null) }
+    var permissionGranted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
+    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionGranted = granted
+        if (granted) status = "Microphone ready. Tap to speak."
+        else status = "Microphone permission is needed for voice input."
+    }
+
     DisposableEffect(context) {
-        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { online = hasValidatedNetwork(context) }
-            override fun onLost(network: Network) { online = hasValidatedNetwork(context) }
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                online = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            }
-        }
-        online = hasValidatedNetwork(context)
-        manager.registerDefaultNetworkCallback(callback)
-        onDispose { manager.unregisterNetworkCallback(callback) }
-    }
-    MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Purple,
-        background = Night, surface = Panel, onBackground = White, onSurface = White)) {
-        Row(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101B31), Night, Color(0xFF17132B)))).padding(18.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            SideNavigation(section, { section = it.name }) { settings = true }
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                TopBar(member, online) { member = if (member == "Arhaan") "Guest" else "Arhaan" }
-                Spacer(Modifier.height(14.dp))
-                AnimatedContent(targetState = section, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "section") { current ->
-                    when (AuraSection.valueOf(current)) {
-                        AuraSection.HOME -> HomeScreen(member, online) { section = it.name }
-                        AuraSection.TALK -> TalkScreen(online)
-                        AuraSection.STUDY -> StudyScreen()
-                        AuraSection.FOCUS -> FocusScreen()
-                        AuraSection.MUSIC -> MusicScreen()
-                        AuraSection.CONNECT -> ConnectScreen()
-                    }
-                }
-            }
-        }
-        if (settings) SettingsDialog(online, sounds, { sounds = it }, reminder, { reminder = it }) { settings = false }
-    }
-}
-
-private fun hasValidatedNetwork(context: Context): Boolean {
-    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    val network = manager.activeNetwork ?: return false
-    val capabilities = manager.getNetworkCapabilities(network) ?: return false
-    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-}
-
-@Composable
-private fun SideNavigation(selected: String, onSelect: (AuraSection) -> Unit, onSettings: () -> Unit) {
-    Column(Modifier.width(184.dp).fillMaxHeight().clip(RoundedCornerShape(26.dp))
-        .background(Color(0xCC101A2C)).border(1.dp, Color.White.copy(alpha = .07f), RoundedCornerShape(26.dp)).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Blue, Purple))), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.AutoAwesome, null, tint = Night)
-            }
-            Column { Text("AURA", fontSize = 19.sp, fontWeight = FontWeight.Bold); Text("OPERATING SYSTEM", fontSize = 8.sp, color = Muted, letterSpacing = 1.sp) }
-        }
-        Spacer(Modifier.height(14.dp))
-        AuraSection.entries.forEach { item ->
-            val active = selected == item.name
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (active) Color(0xFF263B60) else Color.Transparent)
-                .clickable { onSelect(item) }.padding(horizontal = 11.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(item.icon, null, tint = if (active) Blue else Muted, modifier = Modifier.size(20.dp))
-                Text(item.title, color = if (active) White else Muted, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onSettings).padding(11.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Rounded.Settings, null, tint = Muted); Text("Settings", color = Muted)
-        }
-        Text("AURA OS  •  v0.1.0", color = Muted.copy(alpha = .7f), fontSize = 10.sp)
-    }
-}
-
-@Composable
-private fun TopBar(member: String, online: Boolean, onMember: () -> Unit) {
-    var clock by remember { mutableStateOf(timeNow()) }
-    LaunchedEffect(Unit) { while (true) { clock = timeNow(); delay(30_000) } }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(clock, color = White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-            Text("Your space. Your intelligence.", color = Muted, fontSize = 12.sp)
-        }
-        Row(Modifier.clip(CircleShape).background(Panel).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(if (online) Green else Color(0xFFFFC36B)))
-            Spacer(Modifier.width(7.dp)); Text(if (online) "INTERNET AVAILABLE" else "OFFLINE MODE", color = Muted, fontSize = 9.sp)
-        }
-        Spacer(Modifier.width(10.dp))
-        Row(Modifier.clip(RoundedCornerShape(16.dp)).background(Panel).clickable(onClick = onMember).padding(11.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AccountCircle, null, tint = Purple); Spacer(Modifier.width(7.dp)); Text(member, color = White, fontSize = 12.sp)
-        }
-    }
-}
-private fun timeNow() = SimpleDateFormat("h:mm a  •  EEEE, d MMM", Locale.getDefault()).format(Date())
-
-@Composable
-private fun HomeScreen(member: String, online: Boolean, open: (AuraSection) -> Unit) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 10.dp)) {
-        item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF203C68), Color(0xFF29234F), Color(0xFF17243B)))).padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("BEYOND INTELLIGENCE. INTO PRESENCE.", color = Blue, fontSize = 9.sp, letterSpacing = 1.4.sp)
-                Text("Good to have you here, $member.", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("A calmer space for thinking, learning and getting things done.", color = Muted, fontSize = 12.sp)
-                Text(if (online) "Internet detected • Cloud services not configured" else "Offline ready • Local features remain available", color = White, fontSize = 10.sp)
-            }
-        }
-        item { Text("YOUR AURA", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold) }
-        items(AuraSection.entries.filter { it != AuraSection.HOME }) { item -> ModuleCard(item) { open(item) } }
-    }
-}
-@Composable
-private fun ModuleCard(section: AuraSection, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel)
-        .border(1.dp, Color.White.copy(alpha = .05f), RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF263B60)), contentAlignment = Alignment.Center) {
-            Icon(section.icon, null, tint = Blue, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text("AURA " + section.title, color = White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text(description(section), color = Muted, fontSize = 11.sp)
-        }
-        Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
-    }
-}
-private fun description(s: AuraSection) = when (s) {
-    AuraSection.TALK -> "Conversations and voice assistant"
-    AuraSection.STUDY -> "Learn, explore and revise"
-    AuraSection.FOCUS -> "Timers and intentional work sessions"
-    AuraSection.MUSIC -> "Your audio experience"
-    AuraSection.CONNECT -> "Connected services and integrations"
-    AuraSection.HOME -> "Personal dashboard"
-}
-
-@Composable
-private fun Frame(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(Panel.copy(alpha = .94f)).padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        Text(title, color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(subtitle, color = Muted, fontSize = 12.sp)
-        content()
-    }
-}
-@Composable
-private fun TalkScreen(online: Boolean) {
-    var draft by rememberSaveable { mutableStateOf("") }
-    var messages by rememberSaveable { mutableStateOf(listOf<String>()) }
-    Frame("AURA Talk", "A place for questions, ideas and conversations.") {
-        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Night).padding(16.dp)) {
-            if (messages.isEmpty()) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Rounded.GraphicEq, null, tint = Purple, modifier = Modifier.size(38.dp))
-                Text("Hello. I'm AURA.", color = White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text("The AI service is not connected yet.", color = Muted, fontSize = 12.sp)
-                Text("Messages here are local prototype input only.", color = Muted, fontSize = 10.sp)
-            } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(messages) { message -> Text(message, color = White, modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.End).clip(RoundedCornerShape(12.dp)).background(PanelLight).padding(12.dp)) }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("Write a local test message…") }, singleLine = true)
-            Button(onClick = { if (draft.isNotBlank()) { messages = messages + draft.trim(); draft = "" } }) {
-                Icon(Icons.Rounded.Send, contentDescription = "Add local message")
-            }
-        }
-        Text(if (online) "Internet detected; AI service is not connected." else "Offline mode • No AI endpoint configured.", color = Muted, fontSize = 10.sp)
-    }
-}
-@Composable
-private fun StudyScreen() {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("aura_study", Context.MODE_PRIVATE) }
-    var notes by remember { mutableStateOf(loadStudyNotes(prefs)) }
-    var draft by rememberSaveable { mutableStateOf("") }
-
-    Frame("AURA Study", "Your offline revision desk. Notes stay on this device.") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("QUICK NOTES", color = Blue, fontSize = 10.sp, letterSpacing = 1.4.sp,
-                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text("${notes.size} saved", color = Muted, fontSize = 10.sp)
-        }
-        OutlinedTextField(
-            value = draft, onValueChange = { draft = it },
-            modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3,
-            placeholder = { Text("Write a concept, formula or revision point…") }
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Button(
-                onClick = {
-                    val clean = draft.trim()
-                    if (clean.isNotEmpty()) {
-                        notes = listOf(clean) + notes
-                        saveStudyNotes(prefs, notes)
-                        draft = ""
-                    }
-                },
-                enabled = draft.isNotBlank()
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Save note")
-            }
-        }
-        Divider(color = Muted.copy(alpha = .25f))
-        if (notes.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Rounded.MenuBook, null, tint = Purple, modifier = Modifier.size(38.dp))
-                    Text("Your study desk is clear.", color = White, fontWeight = FontWeight.SemiBold)
-                    Text("Add your first revision note above.", color = Muted, fontSize = 11.sp)
-                }
-            }
+        if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context)
         } else {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(notes) { note ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(Night).padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(note, color = White, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        IconButton(onClick = {
-                            notes = notes.filterNot { it == note }
-                            saveStudyNotes(prefs, notes)
-                        }) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete note", tint = Muted)
+            status = "Speech recognition is not available on this device."
+        }
+        tts = TextToSpeech(context) { result ->
+            if (result == TextToSpeech.SUCCESS) tts?.language = Locale.getDefault()
+        }
+        onDispose {
+            speechRecognizer?.destroy()
+            speechRecognizer = null
+            tts?.stop()
+            tts?.shutdown()
+            tts = null
+        }
+    }
+
+    fun beginListening() {
+        if (!permissionGranted) {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        val recognizer = speechRecognizer
+        if (recognizer == null) {
+            status = "Speech recognition is unavailable."
+            return
+        }
+        visibleText = null
+        status = "Listening…"
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to AURA")
+        }
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { listening = true; status = "I'm listening…" }
+            override fun onBeginningOfSpeech() { listening = true }
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { listening = false; status = "Processing your voice…" }
+            override fun onError(error: Int) {
+                listening = false
+                status = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH -> "I couldn't catch that. Try again."
+                    SpeechRecognizer.ERROR_RE短 -> "Speech input ended. Try again."
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
+                    else -> "Voice input stopped. Tap the microphone to retry."
+                }
+            }
+            override fun onResults(results: Bundle?) {
+                listening = false
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (spoken.isBlank()) {
+                    status = "I couldn't catch that. Try again."
+                    return
+                }
+                val wantsText = listOf("show text", "display text", "show on screen", "write it on screen", "show the result").any {
+                    spoken.lowercase(Locale.ROOT).contains(it)
+                }
+                visibleText = if (wantsText) spoken else null
+                status = if (wantsText) "Voice recognised • Text display requested" else "Voice recognised"
+                val reply = "I heard you. My AI connection is not set up yet, so I can't answer that properly."
+                tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "aura-not-connected")
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        recognizer.startListening(intent)
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Background, surface = Color(0xFF121B2D))) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(listOf(Color(0xFF182B4B), Background), center = Offset(0.5f, 0.38f), radius = 1100f)
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("A U R A", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 7.sp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RobotCharacter(listening = listening, modifier = Modifier.size(width = 300.dp, height = 250.dp))
+                    Text(if (listening) "LISTENING" else "HERE WITH YOU", color = Cyan, fontSize = 10.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold)
+                    Text(status, color = TextMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    if (visibleText != null) {
+                        Surface(
+                            color = Color(0xCC17243A),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth(0.72f)
+                        ) {
+                            Text(visibleText.orEmpty(), color = TextMain, fontSize = 15.sp,
+                                textAlign = TextAlign.Center, modifier = Modifier.padding(18.dp))
                         }
                     }
                 }
+                Button(
+                    onClick = {
+                        if (listening) {
+                            speechRecognizer?.cancel()
+                            listening = false
+                            status = "Listening stopped"
+                        } else beginListening()
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = if (listening) Color(0xFF33415F) else Color(0xFF245B79)),
+                    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 17.dp)
+                ) {
+                    Icon(if (listening) Icons.Rounded.MicOff else Icons.Rounded.Mic, contentDescription = null)
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (listening) "Stop listening" else "Talk to AURA", fontSize = 14.sp)
+                }
+                Text("Tap to speak • Your microphone is not always on", color = TextMuted.copy(alpha = .7f), fontSize = 10.sp)
             }
         }
-        Text("Offline storage • Notes are local to this device and are not synced or backed up.", color = Muted, fontSize = 10.sp)
     }
 }
 
-private fun loadStudyNotes(prefs: android.content.SharedPreferences): List<String> {
-    val stored = prefs.getString("notes", null) ?: return emptyList()
-    return try {
-        val json = org.json.JSONArray(stored)
-        List(json.length()) { index -> json.getString(index) }
-    } catch (_: Exception) {
-        emptyList()
-    }
-}
-
-private fun saveStudyNotes(prefs: android.content.SharedPreferences, notes: List<String>) {
-    val json = org.json.JSONArray()
-    notes.forEach { json.put(it) }
-    prefs.edit().putString("notes", json.toString()).apply()
-}
 @Composable
-private fun FocusScreen() {
-    var seconds by rememberSaveable { mutableIntStateOf(25 * 60) }
-    var running by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(running) {
-        while (running && seconds > 0) { delay(1000); seconds -= 1 }
-        if (seconds == 0) running = false
-    }
-    Frame("AURA Focus", "Protect a little time for what matters.") {
-        Spacer(Modifier.weight(1f))
-        Text(String.format(Locale.getDefault(), "%02d:%02d", seconds / 60, seconds % 60),
-            color = White, fontSize = 64.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Text(if (running) "FOCUS SESSION RUNNING" else "READY WHEN YOU ARE", color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Button(onClick = { running = !running }, enabled = seconds > 0) { Text(if (running) "Pause" else "Start") }
-            Spacer(Modifier.width(10.dp))
-            OutlinedButton(onClick = { running = false; seconds = 25 * 60 }) { Text("Reset") }
+private fun RobotCharacter(listening: Boolean, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "robot")
+    val floatY by transition.animateFloat(
+        initialValue = -5f, targetValue = 5f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "float"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.88f, targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(if (listening) 500 else 1500), RepeatMode.Reverse),
+        label = "pulse"
+    )
+    Canvas(modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f + floatY
+        val glowRadius = size.minDimension * .40f * if (listening) pulse else 1f
+        drawCircle(Cyan.copy(alpha = if (listening) .12f else .06f), glowRadius, Offset(cx, cy))
+        drawCircle(Violet.copy(alpha = .10f), glowRadius * .72f, Offset(cx, cy + 8f))
+        val headW = size.width * .60f
+        val headH = size.height * .58f
+        val left = cx - headW / 2f
+        val top = cy - headH / 2f
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(Color(0xFF263F62), Color(0xFF101B31))),
+            topLeft = Offset(left, top), size = Size(headW, headH),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(42f, 42f)
+        )
+        drawRoundRect(
+            color = Cyan.copy(alpha = .55f), topLeft = Offset(left, top),
+            size = Size(headW, headH), cornerRadius = androidx.compose.ui.geometry.CornerRadius(42f, 42f),
+            style = Stroke(width = 3f)
+        )
+        val eyeY = top + headH * .43f
+        val eyeOffset = headW * .20f
+        val eyeRadius = if (listening) 11f * pulse else 10f
+        drawCircle(Cyan, eyeRadius, Offset(cx - eyeOffset, eyeY))
+        drawCircle(Cyan, eyeRadius, Offset(cx + eyeOffset, eyeY))
+        drawCircle(Color.White.copy(alpha = .75f), 3f, Offset(cx - eyeOffset - 3f, eyeY - 3f))
+        drawCircle(Color.White.copy(alpha = .75f), 3f, Offset(cx + eyeOffset - 3f, eyeY - 3f))
+        if (listening) {
+            drawRoundRect(
+                color = Violet, topLeft = Offset(cx - 19f, top + headH * .70f),
+                size = Size(38f, 5f * pulse), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f)
+            )
+        } else {
+            drawRoundRect(
+                color = Cyan.copy(alpha = .8f), topLeft = Offset(cx - 13f, top + headH * .70f),
+                size = Size(26f, 4f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f)
+            )
         }
-        Spacer(Modifier.weight(1f))
-        Text("Local timer • Works without internet.", color = Green, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-    }
-}
-@Composable
-private fun MusicScreen() {
-    Frame("AURA Music", "A simple home for your listening experience.") {
-        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Night), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Rounded.Album, null, tint = Purple, modifier = Modifier.size(64.dp))
-                Text("Your sound space", color = White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("No music provider is connected.", color = Muted, fontSize = 12.sp)
-            }
-        }
-        Text("Streaming integrations require provider authorization.", color = Muted, fontSize = 10.sp)
-    }
-}
-@Composable
-private fun ConnectScreen() {
-    Frame("AURA Connect", "Manage the services AURA may connect to.") {
-        listOf("Web search", "Weather and news", "Calendar", "Email", "Music services", "Smart home").forEach { name ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Night).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Extension, null, tint = Blue); Spacer(Modifier.width(12.dp))
-                Text(name, color = White, modifier = Modifier.weight(1f)); Text("Not connected", color = Muted, fontSize = 10.sp)
-            }
-        }
-        Text("No external accounts are linked. Connection manager is not implemented.", color = Muted, fontSize = 10.sp)
-    }
-}
-@Composable
-private fun SettingsDialog(online: Boolean, sounds: Boolean, onSoundsChange: (Boolean) -> Unit,
-    reminder: Boolean, onReminderChange: (Boolean) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, containerColor = Panel,
-        title = { Text("AURA Settings", color = White) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Device status", color = Muted, fontSize = 11.sp)
-                Text(if (online) "A validated internet connection is available." else "No validated internet connection. Offline mode is active.", color = White, fontSize = 12.sp)
-                Divider(color = Muted.copy(alpha = .25f))
-                Text("Saved on this device", color = Muted, fontSize = 11.sp)
-                ToggleRow("Interface sounds preference", sounds, onSoundsChange)
-                ToggleRow("Privacy reminder", reminder, onReminderChange)
-                Text("Preferences are stored locally. The profile switch is a demo selector, not secure household sign-in. AI, voice and account security are not connected.", color = Muted, fontSize = 10.sp)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } })
-}
-@Composable
-private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = White, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        drawRoundRect(
+            color = Violet.copy(alpha = .8f),
+            topLeft = Offset(cx - 7f, top - 17f), size = Size(14f, 22f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f, 7f)
+        )
+        drawCircle(Cyan, 7f, Offset(cx, top - 20f))
+        drawRoundRect(
+            color = Color(0xFF263F62),
+            topLeft = Offset(cx - 62f, top + headH - 2f),
+            size = Size(124f, 28f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(14f, 14f)
+        )
+        drawRoundRect(
+            color = Cyan.copy(alpha = .5f),
+            topLeft = Offset(cx - 62f, top + headH - 2f),
+            size = Size(124f, 28f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(14f, 14f),
+            style = Stroke(width = 2f)
+        )
     }
 }
