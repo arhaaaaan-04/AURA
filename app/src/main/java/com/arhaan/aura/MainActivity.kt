@@ -136,11 +136,16 @@ private fun AuraExperience() {
                     status = "I couldn't catch that. Try again."
                     return
                 }
-                val wantsText = listOf("show text", "display text", "show on screen", "write it on screen", "show the result").any {
-                    spoken.lowercase(Locale.ROOT).contains(it)
-                }
-                visibleText = if (wantsText) spoken else null
-                status = if (wantsText) "Voice recognised • Text display requested" else "Voice recognised"
+                val normalized = spoken.lowercase(Locale.ROOT)
+                val textRequest = Regex(
+                    """\\b(show|display|write|put)\\s+(the\\s+)?(result|answer|response|text)\\s+(in\\s+text|on\\s+screen)\\b|\\b(show|display)\\s+(it|that)\\s+in\\s+text\\b|\\b(show|display)\\s+text\\b""",
+                    RegexOption.IGNORE_CASE
+                )
+                val wantsText = textRequest.containsMatchIn(normalized) ||
+                    listOf("show on screen", "write it on screen").any { normalized.contains(it) }
+                val cleanText = textRequest.replace(spoken, "").trim(' ', ',', '.', '!', '?')
+                visibleText = if (wantsText) cleanText.ifBlank { spoken } else null
+                status = if (wantsText) "Text display requested" else "Voice recognised"
                 val reply = "I heard you. My AI connection is not set up yet, so I can't answer that properly."
                 tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "aura-not-connected")
             }
@@ -162,11 +167,8 @@ private fun AuraExperience() {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("A U R A", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 7.sp)
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     RobotCharacter(listening = listening, modifier = Modifier.size(width = 300.dp, height = 250.dp))
-                    Text(if (listening) "LISTENING" else "HERE WITH YOU", color = Cyan, fontSize = 10.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold)
-                    Text(status, color = TextMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
                     if (visibleText != null) {
                         Surface(
                             color = Color(0xCC17243A),
@@ -194,7 +196,6 @@ private fun AuraExperience() {
                     Spacer(Modifier.width(10.dp))
                     Text(if (listening) "Stop listening" else "Talk to AURA", fontSize = 14.sp)
                 }
-                Text("Tap to speak • Your microphone is not always on", color = TextMuted.copy(alpha = .7f), fontSize = 10.sp)
             }
         }
     }
