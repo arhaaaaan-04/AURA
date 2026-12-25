@@ -138,7 +138,7 @@ private fun AuraExperience() {
                 }
                 val normalized = spoken.lowercase(Locale.ROOT)
                 val textRequest = Regex(
-                    """\\b(show|display|write|put)\\s+(the\\s+)?(result|answer|response|text)\\s+(in\\s+text|on\\s+screen)\\b|\\b(show|display)\\s+(it|that)\\s+in\\s+text\\b|\\b(show|display)\\s+text\\b""",
+                    """\b(show|display|write|put)\s+(the\s+)?(result|answer|response|text)\s+(in\s+text|on\s+screen)\b|\b(show|display)\s+(it|that)\s+in\s+text\b|\b(show|display)\s+text\b""",
                     RegexOption.IGNORE_CASE
                 )
                 val wantsText = textRequest.containsMatchIn(normalized) ||
