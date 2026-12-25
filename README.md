@@ -1,52 +1,46 @@
-# AURA
+# AURA OS
 
 **Arhaan's Unified Responsive Assistant**  
 *Beyond Intelligence. Into Presence.*
 
-AURA is a software-first household assistant concept. This repository currently contains the **PWA interface foundation**, not a complete AI assistant.
+AURA is being developed as a voice-first AI smart-display product, with a long-term path toward a dedicated Android-based operating system for a 10-inch landscape touchscreen.
 
-## Included in this build
+Creator: Arhaan Khan
 
-- Responsive dashboard for desktop and Android-sized screens
-- Study, Talk, Focus, Music and AURA Connect module entry points
-- Profile and Settings placeholder dialogs
-- Local date, time and time-of-day greeting
-- Online/offline demo status indicator
-- PWA manifest and install prompt support where the browser supports it
-- Service-worker app-shell caching
-- App icons and accessible touch/keyboard focus states
+## Current development status
 
-## Not implemented yet
+- `app/`: native Android/Kotlin + Jetpack Compose voice-first interface prototype.
+- `backend/`: provider-independent FastAPI foundation for the future AI service.
+- `assets/` and the web shell: retained as earlier project foundations.
 
-- AI chat or an AI provider connection
-- Microphone input, wake phrase or text-to-speech
-- Real Study quizzes, Focus timers or reminders
-- Spotify playback or live integrations
-- Household accounts, PIN authentication or private spaces
-- Backend, database, approved memories or server-side permissions
+The Android app currently demonstrates the animated AURA character and tap-to-talk speech recognition. **It does not yet generate real AI answers.** Its current spoken response is a placeholder. Speech recognition depends on Android's installed speech service and may require network access.
 
-Do not enter private or sensitive information. The current interface has no account system or private-data protection.
+The backend currently provides a health endpoint and a guarded chat endpoint contract. It deliberately returns a service-unavailable response until an AI provider adapter and server-side credentials are configured.
 
-## Run locally
+This repository is **not yet a complete operating system or a production-ready commercial device**. AOSP platform work, device-specific drivers, production authentication, abuse protection, privacy review and physical hardware validation remain future work.
 
-Service workers and PWA installation require `localhost` or HTTPS. With Python installed, run:
+## Android prototype build
 
-```bash
-python -m http.server 8000
-```
+Requirements: Android Studio, Android SDK 35, JDK 17 and Gradle 8.9.
 
-Then visit `http://localhost:8000`.
+Open the repository root in Android Studio and run the `app` configuration on an emulator or Android device. The app requests landscape orientation and immersive full-screen mode.
 
-## Deploy preview
+GitHub Actions builds a debug APK. A successful CI build verifies compilation only; it does not certify runtime behaviour, AOSP compatibility or hardware support.
 
-This is a static site. It can be deployed to a static host such as Cloudflare Pages by connecting the Git repository or uploading the contents of this folder. Verify the deployed URL over HTTPS before testing installation and offline caching.
+## Backend foundation
 
-## Project principles
+See [backend/README.md](backend/README.md).
 
-- Software first, hardware later
-- Preserve working features and make changes in small stages
-- Never put API keys or secrets in frontend files
-- Treat module placeholders as planned, not completed features
-- Test security and backend authorisation before handling household data
+The backend keeps provider credentials server-side, validates input, avoids storing conversation history, and does not pretend to answer when no provider is configured. Do not expose it publicly until authentication, rate limiting, monitoring, TLS, and a real provider adapter are implemented and reviewed.
 
-Created by **Arhaan Khan**.
+## Planned product architecture
+
+- **AURA Experience:** animated character, voice interaction and touch UI.
+- **AURA Intelligence:** provider adapter, speech pipeline and optional user-approved memory.
+- **AURA Service:** secure server-side AI routing and device configuration.
+- **AOSP Platform:** eventual launcher, system integration, HAL, kernel and device configuration.
+- **AURA Hardware:** display, audio, wireless, power and physical microphone mute.
+
+## Project rules
+
+Preserve working code, make incremental changes, never commit secrets, distinguish simulated features from real integrations, and do not select or purchase hardware before compatibility research.
