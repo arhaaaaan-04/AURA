@@ -1,5 +1,9 @@
 package com.arhaan.aura
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -21,6 +25,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,10 +68,32 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AuraApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("aura_local_settings", Context.MODE_PRIVATE) }
     var section by rememberSaveable { mutableStateOf(AuraSection.HOME.name) }
-    var member by rememberSaveable { mutableStateOf("Arhaan") }
-    var online by rememberSaveable { mutableStateOf(false) }
+    var member by rememberSaveable { mutableStateOf(prefs.getString("member", "Arhaan") ?: "Arhaan") }
+    var sounds by rememberSaveable { mutableStateOf(prefs.getBoolean("sounds", true)) }
+    var reminder by rememberSaveable { mutableStateOf(prefs.getBoolean("privacy_reminder", true)) }
+    var online by remember { mutableStateOf(hasValidatedNetwork(context)) }
     var settings by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(member, sounds, reminder) {
+        prefs.edit().putString("member", member).putBoolean("sounds", sounds)
+            .putBoolean("privacy_reminder", reminder).apply()
+    }
+    DisposableEffect(context) {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { online = hasValidatedNetwork(context) }
+            override fun onLost(network: Network) { online = hasValidatedNetwork(context) }
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                online = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+        }
+        online = hasValidatedNetwork(context)
+        manager.registerDefaultNetworkCallback(callback)
+        onDispose { manager.unregisterNetworkCallback(callback) }
+    }
     MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Purple,
         background = Night, surface = Panel, onBackground = White, onSurface = White)) {
         Row(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF101B31), Night, Color(0xFF17132B)))).padding(18.dp),
@@ -87,8 +114,15 @@ private fun AuraApp() {
                 }
             }
         }
-        if (settings) SettingsDialog(online, { online = it }) { settings = false }
+        if (settings) SettingsDialog(online, sounds, { sounds = it }, reminder, { reminder = it }) { settings = false }
     }
+}
+
+private fun hasValidatedNetwork(context: Context): Boolean {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val network = manager.activeNetwork ?: return false
+    val capabilities = manager.getNetworkCapabilities(network) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
 
 @Composable
@@ -132,7 +166,7 @@ private fun TopBar(member: String, online: Boolean, onMember: () -> Unit) {
         }
         Row(Modifier.clip(CircleShape).background(Panel).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(if (online) Green else Color(0xFFFFC36B)))
-            Spacer(Modifier.width(7.dp)); Text(if (online) "ONLINE DEMO" else "OFFLINE DEMO", color = Muted, fontSize = 9.sp)
+            Spacer(Modifier.width(7.dp)); Text(if (online) "INTERNET AVAILABLE" else "OFFLINE MODE", color = Muted, fontSize = 9.sp)
         }
         Spacer(Modifier.width(10.dp))
         Row(Modifier.clip(RoundedCornerShape(16.dp)).background(Panel).clickable(onClick = onMember).padding(11.dp),
@@ -153,7 +187,7 @@ private fun HomeScreen(member: String, online: Boolean, open: (AuraSection) -> U
                 Text("BEYOND INTELLIGENCE. INTO PRESENCE.", color = Blue, fontSize = 9.sp, letterSpacing = 1.4.sp)
                 Text("Good to have you here, $member.", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text("A calmer space for thinking, learning and getting things done.", color = Muted, fontSize = 12.sp)
-                Text(if (online) "Cloud services are not configured yet." else "Core interface ready • Cloud services not connected", color = White, fontSize = 10.sp)
+                Text(if (online) "Internet detected • Cloud services not configured" else "Offline ready • Local features remain available", color = White, fontSize = 10.sp)
             }
         }
         item { Text("YOUR AURA", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold) }
@@ -216,7 +250,7 @@ private fun TalkScreen(online: Boolean) {
                 Icon(Icons.Rounded.Send, contentDescription = "Add local message")
             }
         }
-        Text(if (online) "Demo status only; no AI endpoint configured." else "Offline prototype • No AI endpoint configured.", color = Muted, fontSize = 10.sp)
+        Text(if (online) "Internet detected; AI service is not connected." else "Offline mode • No AI endpoint configured.", color = Muted, fontSize = 10.sp)
     }
 }
 @Composable
@@ -282,18 +316,19 @@ private fun ConnectScreen() {
     }
 }
 @Composable
-private fun SettingsDialog(online: Boolean, onOnlineChange: (Boolean) -> Unit, onDismiss: () -> Unit) {
-    var sounds by rememberSaveable { mutableStateOf(true) }
-    var reminder by rememberSaveable { mutableStateOf(true) }
+private fun SettingsDialog(online: Boolean, sounds: Boolean, onSoundsChange: (Boolean) -> Unit,
+    reminder: Boolean, onReminderChange: (Boolean) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, containerColor = Panel,
         title = { Text("AURA Settings", color = White) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Prototype controls", color = Muted, fontSize = 11.sp)
-                ToggleRow("Demo online indicator", online, onOnlineChange)
-                ToggleRow("Interface sounds (visual setting)", sounds) { sounds = it }
-                ToggleRow("Privacy reminder", reminder) { reminder = it }
-                Text("These are local prototype settings. Account security and hardware controls are not implemented.", color = Muted, fontSize = 10.sp)
+                Text("Device status", color = Muted, fontSize = 11.sp)
+                Text(if (online) "A validated internet connection is available." else "No validated internet connection. Offline mode is active.", color = White, fontSize = 12.sp)
+                Divider(color = Muted.copy(alpha = .25f))
+                Text("Saved on this device", color = Muted, fontSize = 11.sp)
+                ToggleRow("Interface sounds preference", sounds, onSoundsChange)
+                ToggleRow("Privacy reminder", reminder, onReminderChange)
+                Text("Preferences are stored locally. The profile switch is a demo selector, not secure household sign-in. AI, voice and account security are not connected.", color = Muted, fontSize = 10.sp)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } })
