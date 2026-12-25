@@ -5,14 +5,16 @@
 - [x] Build landscape dashboard and six-section navigation
 - [x] Add local Focus timer
 - [x] Add prototype settings and member selector
-- [ ] Validate debug APK build
+- [x] Validate debug APK build (GitHub Actions)
 - [ ] Test on a physical Android device
 
 ## Milestone 2 — Native system experience
-- Launcher behaviour and startup experience
-- Persistent preferences and profile model
-- Accessibility and robust navigation
-- Device settings integration where permitted
+- [x] Persist local interface preferences and demo profile selection
+- [x] Detect validated internet connectivity and show offline/online state
+- [ ] Launcher behaviour and startup experience
+- [ ] Replace demo profile selector with secure household authentication
+- [ ] Accessibility and robust navigation
+- [ ] Device settings integration where permitted
 
 ## Milestone 3 — AURA Intelligence
 - Secure backend and provider adapter
