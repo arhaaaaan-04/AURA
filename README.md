@@ -1,52 +1,44 @@
-# AURA
+# AURA OS
 
 **Arhaan's Unified Responsive Assistant**  
 *Beyond Intelligence. Into Presence.*
 
-AURA is a software-first household assistant concept. This repository currently contains the **PWA interface foundation**, not a complete AI assistant.
+AURA OS is a device-first Android-based operating-system project for a custom 10-inch landscape household AI smart display.
 
-## Included in this build
+Creator: Arhaan Khan
 
-- Responsive dashboard for desktop and Android-sized screens
-- Study, Talk, Focus, Music and AURA Connect module entry points
-- Profile and Settings placeholder dialogs
-- Local date, time and time-of-day greeting
-- Online/offline demo status indicator
-- PWA manifest and install prompt support where the browser supports it
-- Service-worker app-shell caching
-- App icons and accessible touch/keyboard focus states
+## Current status — v0.1.0 foundation
 
-## Not implemented yet
+- `prototype/` retains the original static PWA foundation.
+- `app/` is a native Android prototype built with Kotlin and Jetpack Compose.
 
-- AI chat or an AI provider connection
-- Microphone input, wake phrase or text-to-speech
-- Real Study quizzes, Focus timers or reminders
-- Spotify playback or live integrations
-- Household accounts, PIN authentication or private spaces
-- Backend, database, approved memories or server-side permissions
+The native app is an early interface prototype, **not a complete operating system**. It does not yet contain AOSP modifications, a real AI backend, voice recognition, household authentication, cloud integrations or hardware drivers.
 
-Do not enter private or sensitive information. The current interface has no account system or private-data protection.
+## Build
 
-## Run locally
+Requirements: Android Studio, Android SDK 35, JDK 17 and Gradle 8.9.
 
-Service workers and PWA installation require `localhost` or HTTPS. With Python installed, run:
+Open the repository root in Android Studio and run the `app` configuration on an emulator or Android device. The app requests landscape orientation and immersive full-screen mode.
 
-```bash
-python -m http.server 8000
-```
+## Current prototype features
 
-Then visit `http://localhost:8000`.
+- Landscape AURA dashboard
+- Six-section navigation: Home, Talk, Study, Focus, Music and Connect
+- Local clock and member selector demo
+- Local Focus timer
+- Settings dialog with prototype-only toggles
+- Explicit offline/demo status
+- No external accounts or API keys
 
-## Deploy preview
+GitHub Actions builds a debug APK. A successful build verifies compilation only; it does not certify AOSP compatibility or hardware support.
 
-This is a static site. It can be deployed to a static host such as Cloudflare Pages by connecting the Git repository or uploading the contents of this folder. Verify the deployed URL over HTTPS before testing installation and offline caching.
+## Architecture
 
-## Project principles
+- AURA OS Shell: launcher, navigation, settings and system experience
+- AURA Intelligence: AI routing, voice, memory, study and connectors
+- AOSP Platform: Android framework, HAL, kernel and device configuration
+- AURA Hardware: display, audio, wireless, power and physical microphone mute
 
-- Software first, hardware later
-- Preserve working features and make changes in small stages
-- Never put API keys or secrets in frontend files
-- Treat module placeholders as planned, not completed features
-- Test security and backend authorisation before handling household data
+## Project rules
 
-Created by **Arhaan Khan**.
+Preserve working code, make incremental changes, never commit secrets, distinguish simulated features from real integrations, and do not select or purchase hardware before compatibility research.
