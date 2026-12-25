@@ -255,18 +255,85 @@ private fun TalkScreen(online: Boolean) {
 }
 @Composable
 private fun StudyScreen() {
-    Frame("AURA Study", "A focused space for learning and revision.") {
-        listOf("Learn a concept" to "Break a topic into clear explanations.",
-            "Revision desk" to "Organise key points for later review.",
-            "Flashcards" to "Prepare question-and-answer cards.",
-            "Practice" to "Create a structured practice session.").forEach { pair ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Night).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.MenuBook, null, tint = Blue); Spacer(Modifier.width(12.dp))
-                Column { Text(pair.first, color = White, fontWeight = FontWeight.SemiBold); Text(pair.second, color = Muted, fontSize = 11.sp) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("aura_study", Context.MODE_PRIVATE) }
+    var notes by remember { mutableStateOf(loadStudyNotes(prefs)) }
+    var draft by rememberSaveable { mutableStateOf("") }
+
+    Frame("AURA Study", "Your offline revision desk. Notes stay on this device.") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("QUICK NOTES", color = Blue, fontSize = 10.sp, letterSpacing = 1.4.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("${notes.size} saved", color = Muted, fontSize = 10.sp)
+        }
+        OutlinedTextField(
+            value = draft, onValueChange = { draft = it },
+            modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3,
+            placeholder = { Text("Write a concept, formula or revision point…") }
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Button(
+                onClick = {
+                    val clean = draft.trim()
+                    if (clean.isNotEmpty()) {
+                        notes = listOf(clean) + notes
+                        saveStudyNotes(prefs, notes)
+                        draft = ""
+                    }
+                },
+                enabled = draft.isNotBlank()
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Save note")
             }
         }
-        Text("Study tools are interface placeholders; AI generation and saved notes are not connected.", color = Muted, fontSize = 10.sp)
+        Divider(color = Muted.copy(alpha = .25f))
+        if (notes.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.MenuBook, null, tint = Purple, modifier = Modifier.size(38.dp))
+                    Text("Your study desk is clear.", color = White, fontWeight = FontWeight.SemiBold)
+                    Text("Add your first revision note above.", color = Muted, fontSize = 11.sp)
+                }
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(notes) { note ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(Night).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(note, color = White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        IconButton(onClick = {
+                            notes = notes.filterNot { it == note }
+                            saveStudyNotes(prefs, notes)
+                        }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete note", tint = Muted)
+                        }
+                    }
+                }
+            }
+        }
+        Text("Offline storage • Notes are local to this device and are not synced or backed up.", color = Muted, fontSize = 10.sp)
     }
+}
+
+private fun loadStudyNotes(prefs: android.content.SharedPreferences): List<String> {
+    val stored = prefs.getString("notes", null) ?: return emptyList()
+    return try {
+        val json = org.json.JSONArray(stored)
+        List(json.length()) { index -> json.getString(index) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+private fun saveStudyNotes(prefs: android.content.SharedPreferences, notes: List<String>) {
+    val json = org.json.JSONArray()
+    notes.forEach { json.put(it) }
+    prefs.edit().putString("notes", json.toString()).apply()
 }
 @Composable
 private fun FocusScreen() {
