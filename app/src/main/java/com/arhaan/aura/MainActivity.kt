@@ -125,7 +125,6 @@ private fun AuraExperience() {
                 listening = false
                 status = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH -> "I couldn't catch that. Try again."
-                    SpeechRecognizer.ERROR_RE短 -> "Speech input ended. Try again."
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
                     else -> "Voice input stopped. Tap the microphone to retry."
                 }
